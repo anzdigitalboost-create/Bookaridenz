@@ -3,6 +3,7 @@ import Layout from './components/layout/Layout'
 import Home from './components/pages/Home'
 import Services from './components/pages/Services'
 import BookNow from './pages/BookNow'
+import HobbitonDayTours from './pages/HobbitonDayTours'
 import { Toaster } from './components/ui/sonner'
 import About from './components/pages/About'
 import Contact from './components/pages/Contact'
@@ -35,6 +36,7 @@ export default function App() {
         <Route index element={<Home />} />
         <Route path="services" element={<Services />} />
         <Route path="book-now" element={<BookNow />} />
+        <Route path="hobbiton-tours" element={<HobbitonDayTours />} />
         <Route path="about" element={<About />} />
         <Route path="payment/success" element={<PaymentSuccess />} />
         <Route path="payment-success" element={<PaymentSuccess />} />

@@ -23,6 +23,8 @@ const manifestPath = path.join(here, 'booking-mirror.json')
 export const MIRRORED = [
   'pages/BookNow.jsx',
   'pages/PaymentSuccess.jsx',
+  'pages/HobbitonDayTours.jsx',
+  'data/dayTours.js',
   'components/DateTimePicker.jsx',
   'components/GoogleAddressInput.jsx',
   'components/TrustBadges.jsx',

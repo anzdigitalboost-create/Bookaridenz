@@ -19,6 +19,12 @@ const STATIC_ROUTES = [
     priority: 0.9, changefreq: 'monthly',
   },
   {
+    path: '/hobbiton-tours',
+    title: 'Private Hobbiton Day Tours from Auckland',
+    desc: 'Private Hobbiton day tours from anywhere in Auckland from $650 per vehicle, GST included. Add the Waitomo Glowworm Caves. Book and pay online.',
+    priority: 0.8, changefreq: 'monthly',
+  },
+  {
     path: '/services',
     title: 'Airport Transfer Services Auckland',
     desc: 'Private airport shuttles, Hobbiton Movie Set tours, cruise terminal transfers and group transport across Auckland. Fixed prices, flight tracking, book online in 60 seconds.',

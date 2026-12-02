@@ -22,18 +22,39 @@ const DROPOFF_QUICK_ADDRESSES = [
   { label: 'Auckland Airport', address: 'Auckland Airport, Ray Emery Drive, Mangere, Auckland 2022, New Zealand' },
   { label: 'Auckland Domestic', address: 'Auckland Airport, Ray Emery Drive, Mangere, Auckland 2022, New Zealand' },
 ];
+const MIN_BOOKING_NOTICE_HOURS = 12;
+
+function getNZOffset(dateStr) {
+  try {
+    const dt = new Date(dateStr + 'T12:00:00Z');
+    const parts = new Intl.DateTimeFormat('en', {
+      timeZone: 'Pacific/Auckland',
+      timeZoneName: 'longOffset',
+    }).formatToParts(dt);
+    return parts.find(part => part.type === 'timeZoneName')?.value?.replace('GMT', '') || '+12:00';
+  } catch {
+    return '+12:00';
+  }
+}
+
+function hoursUntilPickup(dateStr, timeStr) {
+  if (!dateStr || !timeStr) return null;
+  const pickup = new Date(dateStr + 'T' + timeStr + ':00' + getNZOffset(dateStr));
+  if (Number.isNaN(pickup.getTime())) return null;
+  return (pickup.getTime() - Date.now()) / (1000 * 60 * 60);
+}
 
 export const BookNow = () => {
   const { i18n } = useTranslation();
 
   const [formData, setFormData] = useState({
-    serviceType: '',
+    serviceType: 'airport-transfer',
     pickupAddress: '',
     dropoffAddress: '',
     date: '',
     time: '',
     passengers: '1',
-    vehicleType: 'seven-seat',
+    vehicleType: 'five-seat',
     vipAirportPickup: false,
     oversizedLuggage: false,
     cabinBags: 0,
@@ -41,7 +62,6 @@ export const BookNow = () => {
     oversizedLuggageCount: 0,
     childSeats: 0,
     boosterSeats: 0,
-    goldCard: false,
     // Single flight number and time for outbound
     flightNumber: '',
     flightTime: '',
@@ -53,9 +73,9 @@ export const BookNow = () => {
     email: '',
     phone: '',
     notes: '',
-    acceptedTerms: false,
     paymentMethod: 'card',
-    notificationPreference: 'both'
+    notificationPreference: 'both',
+    acceptedTerms: false
   });
 
   // Returning customer
@@ -102,16 +122,18 @@ export const BookNow = () => {
   const [flightTimePicker, setFlightTimePicker] = useState(null);
   const [returnDatePicker, setReturnDatePicker] = useState(null);
   const [returnTimePicker, setReturnTimePicker] = useState(null);
+  const [isReturnTrip, setIsReturnTrip] = useState(false);
 
   const [pricing, setPricing] = useState({
     distance: 0,
     basePrice: 0,
     airportFee: 0,
+    nightSurcharge: 0,
     oversizedLuggageFee: 0,
     childSeatFee: 0,
     passengerFee: 0,
     vehicleFee: 0,
-    vehicleType: 'seven-seat',
+    vehicleType: 'five-seat',
     stripeFee: 0,
     subtotal: 0,
     totalPrice: 0,
@@ -131,13 +153,12 @@ export const BookNow = () => {
   // api/bookings.js, which is the only place the charged price is decided.
 
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
+  const [showBookingDetails, setShowBookingDetails] = useState(false);
+  const bookingDetailsRef = useRef(null);
 
   const finalTotal = pricing.totalPrice;
-
-  const serviceOptions = [
-    { value: 'airport-transfer', label: 'Airport Transfer' },
-    { value: 'private-transfer', label: 'Private Transfer' }
-  ];
+  const pickupNoticeHours = hoursUntilPickup(formData.date, formData.time);
+  const hasInsufficientNotice = pickupNoticeHours != null && pickupNoticeHours < MIN_BOOKING_NOTICE_HOURS;
 
   const passengerCount = parseInt(formData.passengers, 10) || 1;
   const checkedBagCount = parseInt(formData.checkedBags, 10) || 0;
@@ -157,7 +178,7 @@ export const BookNow = () => {
         ? prev
         : { ...prev, vehicleType: automaticVehicle });
     } else if (!['five-seat', 'seven-seat'].includes(formData.vehicleType)) {
-      setFormData(prev => ({ ...prev, vehicleType: 'seven-seat' }));
+      setFormData(prev => ({ ...prev, vehicleType: 'five-seat' }));
     }
   }, [passengerCount, checkedBagCount, formData.vehicleType]);
 
@@ -173,7 +194,7 @@ export const BookNow = () => {
       }, 400);
     }
     return () => clearTimeout(priceCalcTimerRef.current);
-  }, [formData.pickupAddress, formData.dropoffAddress, formData.passengers, formData.serviceType, formData.date, formData.returnDate, formData.returnTime, formData.vipAirportPickup, formData.oversizedLuggage, formData.cabinBags, formData.checkedBags, formData.oversizedLuggageCount, formData.childSeats, formData.boosterSeats, formData.goldCard, formData.vehicleType]);
+  }, [formData.pickupAddress, formData.dropoffAddress, formData.passengers, formData.serviceType, formData.date, formData.time, formData.returnDate, formData.returnTime, formData.vipAirportPickup, formData.oversizedLuggage, formData.cabinBags, formData.checkedBags, formData.oversizedLuggageCount, formData.childSeats, formData.boosterSeats, formData.vehicleType]);
 
   const calculatePrice = async () => {
     const requestId = ++priceCalcRef.current;
@@ -186,6 +207,8 @@ export const BookNow = () => {
         vehicleType: formData.vehicleType,
         date: formData.date,
         returnDate: formData.returnDate,
+        pickupTime: formData.time,
+        returnTime: formData.returnTime,
         pickupAddress: formData.pickupAddress,
         dropoffAddress: formData.dropoffAddress,
         passengers: parseInt(formData.passengers) || 1,
@@ -196,7 +219,6 @@ export const BookNow = () => {
         oversizedLuggageCount: formData.oversizedLuggageCount,
         childSeats: formData.childSeats,
         boosterSeats: formData.boosterSeats,
-        goldCard: formData.goldCard,
         bookReturn: hasReturnTrip
       };
       const alternativeVehicle = formData.vehicleType === 'seven-seat' ? 'five-seat' : 'seven-seat';
@@ -225,6 +247,7 @@ export const BookNow = () => {
         distance: data.distance,
         basePrice: data.basePrice,
         airportFee: data.airportFee,
+        nightSurcharge: data.nightSurcharge || 0,
         oversizedLuggageFee: data.oversizedLuggageFee,
         childSeatFee: data.childSeatFee,
         passengerFee: data.passengerFee,
@@ -261,6 +284,22 @@ export const BookNow = () => {
   };
 
 
+  const clearReturnTrip = () => {
+    setIsReturnTrip(false);
+    setReturnDatePicker(null);
+    setReturnTimePicker(null);
+    setFormData(prev => ({ ...prev, returnDate: '', returnTime: '', returnFlightNumber: '' }));
+  };
+
+  const revealBookingDetails = () => {
+    if (hasInsufficientNotice) {
+      toast.error('Online bookings require at least 12 hours notice. Please contact us for urgent travel.');
+      return;
+    }
+    setShowBookingDetails(true);
+    window.setTimeout(() => bookingDetailsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 0);
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
 
@@ -270,8 +309,9 @@ export const BookNow = () => {
     if (!formData.serviceType) { toast.error('Please select a service type'); return; }
     if (!formData.pickupAddress || !formData.dropoffAddress) { toast.error('Please enter both pickup and drop-off addresses'); return; }
     if (!formData.date || !formData.time) { toast.error('Please select pickup date and time'); return; }
-    if (!formData.name || !formData.email || !formData.phone) { toast.error('Please fill in all contact information'); return; }
+    if (hasInsufficientNotice) { toast.error('Online bookings require at least 12 hours notice. Please contact us for urgent travel.'); return; }
     if (availabilityError) { toast.error(availabilityError); return; }
+    if (!formData.name || !formData.email || !formData.phone) { toast.error('Please fill in all contact information'); return; }
 
     // Validate return trip fields
     const hasReturnTrip = !!(formData.returnDate && formData.returnTime);
@@ -465,24 +505,6 @@ export const BookNow = () => {
                     <CardContent className="p-8">
                       <h2 className="text-2xl font-bold text-gray-900 mb-6">Trip Details</h2>
 
-                      {/* Service Type */}
-                      <div className="space-y-2 mb-6">
-                        <Label htmlFor="serviceType" className="flex items-center space-x-2">
-                          <MapPin className="w-4 h-4 text-gold" />
-                          <span>Service Type *</span>
-                        </Label>
-                        <Select onValueChange={(value) => handleSelectChange('serviceType', value)} required>
-                          <SelectTrigger className="transition-all duration-200 focus:ring-2 focus:ring-gold">
-                            <SelectValue placeholder="Select service" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {serviceOptions.map(option => (
-                              <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                      </div>
-
                       {/* Pickup Address */}
                       <div className="space-y-2 mb-6">
                         <Label htmlFor="pickupAddress" className="flex items-center space-x-2">
@@ -575,6 +597,12 @@ export const BookNow = () => {
                         </div>
                       </div>
 
+                      {hasInsufficientNotice && (
+                        <div className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
+                          Online bookings require at least 12 hours notice. Please contact us directly for urgent travel.
+                        </div>
+                      )}
+
                       {/* Passengers */}
                       <div className="space-y-2 mb-6">
                         <Label htmlFor="passengers" className="flex items-center space-x-2">
@@ -598,287 +626,224 @@ export const BookNow = () => {
                         <p className="text-xs text-gray-500 mt-1">The quote automatically selects a vehicle for the group size. Larger vehicles include ordinary checked luggage.</p>
                       </div>
 
-                      {/* Luggage — quantities so we can size the vehicle */}
-                      <div className="mb-6 bg-blue-50 p-4 rounded-lg border border-blue-200">
-                        <Label className="font-semibold text-gray-900 flex items-center gap-2">
-                          <Luggage className="w-4 h-4" /> Luggage
-                        </Label>
-                        <p className="text-xs text-gray-600 mt-1 mb-3">
-                          Tell us what you're bringing so we send a vehicle with enough room.
-                        </p>
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                          {[
-                            { key: 'cabinBags', label: 'Cabin bags', hint: 'Carry-on size' },
-                            { key: 'checkedBags', label: 'Checked luggage', hint: '24–28 inch' },
-                            { key: 'oversizedLuggageCount', label: 'Large / oversized', hint: 'Bikes, skis, golf' },
-                          ].map((item) => (
-                            <div key={item.key}>
-                              <Label htmlFor={item.key} className="text-sm text-gray-800">{item.label}</Label>
-                              <Input
-                                id={item.key}
-                                type="number"
-                                min="0"
-                                max="20"
-                                inputMode="numeric"
-                                value={formData[item.key]}
-                                onChange={(e) => setFormData(prev => ({
-                                  ...prev,
-                                  [item.key]: Math.max(0, Math.min(20, parseInt(e.target.value, 10) || 0)),
-                                }))}
-                                className="mt-1"
-                              />
-                              <p className="text-[11px] text-gray-500 mt-1">{item.hint}</p>
-                            </div>
-                          ))}
-                        </div>
-
-                        {parseInt(formData.oversizedLuggageCount, 10) > 0 && (
-                          <div className="mt-3 bg-amber-50 border border-amber-300 rounded-lg p-3">
-                            <p className="text-sm text-amber-900">
-                              Large or oversized items (e.g. bicycles, golf bags, surfboards, skis, oversized
-                              equipment, etc.) may require additional vehicle space and/or incur additional
-                              charges. Please <Link to="/contact" className="underline font-semibold">contact us</Link> before
-                              booking so we can confirm availability and pricing.
-                            </p>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Child restraints */}
-                      <div className="mb-6 bg-green-50 p-4 rounded-lg border border-green-200">
-                        <Label className="font-semibold text-gray-900">Child seats — Free</Label>
-                        <p className="text-xs text-gray-600 mt-1 mb-3">
-                          Provided free of charge and fitted by your driver. NZ law requires an approved restraint for children under 7.
-                        </p>
-                        <div className="grid grid-cols-2 gap-3">
-                          {[
-                            { key: 'childSeats', label: 'Child seat' },
-                            { key: 'boosterSeats', label: 'Booster seat' },
-                          ].map((item) => (
-                            <div key={item.key}>
-                              <Label htmlFor={item.key} className="text-sm text-gray-800">{item.label}</Label>
-                              <Input
-                                id={item.key}
-                                type="number"
-                                min="0"
-                                max="6"
-                                inputMode="numeric"
-                                value={formData[item.key]}
-                                onChange={(e) => setFormData(prev => ({
-                                  ...prev,
-                                  [item.key]: Math.max(0, Math.min(6, parseInt(e.target.value, 10) || 0)),
-                                }))}
-                                className="mt-1"
-                              />
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-
-                      {/* Gold Card Discount */}
-                      <div className="mb-6 bg-yellow-50 p-4 rounded-lg border border-yellow-200">
-                        <div className="flex items-start space-x-3">
-                          <input
-                            type="checkbox"
-                            id="goldCard"
-                            checked={formData.goldCard}
-                            onChange={(e) => setFormData(prev => ({ ...prev, goldCard: e.target.checked }))}
-                            className="w-4 h-4 text-gold border-gray-300 rounded focus:ring-gold mt-1"
+                      {showBookingDetails && (
+                        <div className="mb-6 bg-blue-50 p-4 rounded-lg border border-blue-200">
+                          <Label htmlFor="checkedBags" className="font-semibold text-gray-900 flex items-center gap-2">
+                            <Luggage className="w-4 h-4" /> Checked luggage
+                          </Label>
+                          <Input
+                            id="checkedBags"
+                            type="number"
+                            min="0"
+                            max="20"
+                            inputMode="numeric"
+                            value={formData.checkedBags}
+                            onChange={(e) => setFormData(prev => ({
+                              ...prev,
+                              checkedBags: Math.max(0, Math.min(20, parseInt(e.target.value, 10) || 0)),
+                            }))}
+                            className="mt-2"
                           />
-                          <div className="flex-1">
-                            <Label htmlFor="goldCard" className="cursor-pointer font-semibold text-gray-900">
-                              Gold Card holder — 10% discount
-                            </Label>
-                            <p className="text-xs text-gray-600 mt-1">SuperGold Card or other eligible Gold Card</p>
-                          </div>
+                          <p className="text-xs text-gray-600 mt-1">Number of checked bags. The quote updates automatically if a larger vehicle is needed.</p>
                         </div>
-                      </div>
+                      )}
 
                       {/* Flight Details & Return Journey */}
                       <div className="bg-gray-50 p-6 rounded-lg mb-6 border border-gray-200">
-                        <h3 className="text-lg font-semibold text-gray-900 mb-2">Flight Details</h3>
-                        <p className="text-xs text-amber-700 bg-amber-50 p-2 rounded mb-4">
-                          <strong>Important:</strong> Flight numbers are required for airport pickups so our driver can meet you on time.
-                        </p>
+                        {showBookingDetails && (
+                          <div ref={bookingDetailsRef}>
+                            <h3 className="text-lg font-semibold text-gray-900 mb-2">Flight Details</h3>
+                            <p className="text-xs text-amber-700 bg-amber-50 p-2 rounded mb-4">
+                              <strong>Important:</strong> Flight numbers are required for airport pickups so our driver can meet you on time.
+                            </p>
 
-                        {/* Flight Number and Flight Time */}
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
-                          <div className="space-y-2">
-                            <Label htmlFor="flightNumber" className="flex items-center space-x-2">
-                              <Plane className="w-4 h-4 text-gold" />
-                              <span>Flight Number</span>
-                            </Label>
-                            <Input
-                              id="flightNumber"
-                              name="flightNumber"
-                              value={formData.flightNumber}
-                              onChange={handleChange}
-                              placeholder="e.g., NZ123"
-                              className="transition-all duration-200 focus:ring-2 focus:ring-gold"
-                            />
-                          </div>
-                          <div className="space-y-2">
-                            <Label className="flex items-center space-x-2">
-                              <Clock className="w-4 h-4 text-gold" />
-                              <span>Flight Time</span>
-                            </Label>
-                            <CustomTimePicker
-                              selected={flightTimePicker}
-                              onChange={(time) => {
-                                setFlightTimePicker(time);
-                                if (time) {
-                                  const hours = time.getHours().toString().padStart(2, '0');
-                                  const minutes = time.getMinutes().toString().padStart(2, '0');
-                                  setFormData(prev => ({ ...prev, flightTime: `${hours}:${minutes}` }));
-                                }
-                              }}
-                              placeholder="Select flight time"
-                            />
-                          </div>
-                        </div>
-
-                        {/* Return Journey */}
-                        <div className="border-t border-gray-200 pt-4">
-                          <h4 className="text-md font-semibold text-gray-800 mb-1">Return Journey <span className="text-sm font-normal text-gray-500">(Optional - leave blank for one-way)</span></h4>
-
-                          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-4 mt-3">
-                            <div className="space-y-2">
-                              <Label className="flex items-center space-x-2">
-                                <Calendar className="w-4 h-4 text-gold" />
-                                <span>Return Date</span>
-                              </Label>
-                              <CustomDatePicker
-                                selected={returnDatePicker}
-                                onChange={(date) => {
-                                  setReturnDatePicker(date);
-                                  if (date) {
-                                    const year = date.getFullYear();
-                                    const month = String(date.getMonth() + 1).padStart(2, '0');
-                                    const day = String(date.getDate()).padStart(2, '0');
-                                    setFormData(prev => ({ ...prev, returnDate: `${year}-${month}-${day}` }));
-                                  }
-                                }}
-                                placeholder="Select return date"
-                                minDate={pickupDate || new Date()}
-                              />
+                            {/* Flight Number and Flight Time */}
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                              <div className="space-y-2">
+                                <Label htmlFor="flightNumber" className="flex items-center space-x-2">
+                                  <Plane className="w-4 h-4 text-gold" />
+                                  <span>Flight Number</span>
+                                </Label>
+                                <Input
+                                  id="flightNumber"
+                                  name="flightNumber"
+                                  value={formData.flightNumber}
+                                  onChange={handleChange}
+                                  placeholder="e.g., NZ123"
+                                  className="transition-all duration-200 focus:ring-2 focus:ring-gold"
+                                />
+                              </div>
+                              <div className="space-y-2">
+                                <Label className="flex items-center space-x-2">
+                                  <Clock className="w-4 h-4 text-gold" />
+                                  <span>Flight Time</span>
+                                </Label>
+                                <CustomTimePicker
+                                  selected={flightTimePicker}
+                                  onChange={(time) => {
+                                    setFlightTimePicker(time);
+                                    if (time) {
+                                      const hours = time.getHours().toString().padStart(2, '0');
+                                      const minutes = time.getMinutes().toString().padStart(2, '0');
+                                      setFormData(prev => ({ ...prev, flightTime: `${hours}:${minutes}` }));
+                                    }
+                                  }}
+                                  placeholder="Select flight time"
+                                />
+                              </div>
                             </div>
-                            <div className="space-y-2">
-                              <Label className="flex items-center space-x-2">
-                                <Clock className="w-4 h-4 text-gold" />
-                                <span>Return Time</span>
-                              </Label>
-                              <CustomTimePicker
-                                selected={returnTimePicker}
-                                onChange={(time) => {
-                                  setReturnTimePicker(time);
-                                  if (time) {
-                                    const hours = time.getHours().toString().padStart(2, '0');
-                                    const minutes = time.getMinutes().toString().padStart(2, '0');
-                                    setFormData(prev => ({ ...prev, returnTime: `${hours}:${minutes}` }));
-                                  }
-                                }}
-                                placeholder="Select return time"
-                              />
-                            </div>
-                          </div>
 
-                          {/* Return flight number */}
-                          <div className="space-y-2">
-                            <Label htmlFor="returnFlightNumber" className="flex items-center space-x-2">
-                              <Plane className="w-4 h-4 text-gold" />
-                              <span>Return Flight Number <span className="text-sm font-normal text-gray-500">(Required if booking return)</span></span>
-                            </Label>
-                            <Input
-                              id="returnFlightNumber"
-                              name="returnFlightNumber"
-                              value={formData.returnFlightNumber}
-                              onChange={handleChange}
-                              placeholder="e.g., NZ456"
-                              className="transition-all duration-200 focus:ring-2 focus:ring-gold"
-                            />
-                          </div>
-
-                          <p className="text-xs text-gray-600 mt-4">
-                            Return trip will be from <strong>{formData.dropoffAddress || 'drop-off location'}</strong> back to <strong>{formData.pickupAddress || 'pickup location'}</strong>
-                          </p>
-                        </div>
-                      </div>
-                    </CardContent>
-                  </Card>
-
-                  {/* Contact Information */}
-                  <Card className="border-2 border-gray-200 shadow-lg">
-                    <CardContent className="p-8">
-                      <div className="flex items-center justify-between mb-6">
-                        <h2 className="text-2xl font-bold text-gray-900">Contact Information</h2>
-                        {isReturningCustomer && (
-                          <div className="flex items-center gap-2">
-                            <span className="text-sm text-green-600 font-medium">Welcome back!</span>
-                            <button type="button" onClick={clearSavedCustomer} className="text-xs text-gray-400 hover:text-red-500 underline">Not you?</button>
                           </div>
                         )}
-                      </div>
 
-                      <div className="space-y-6">
-                        <div className="space-y-2">
-                          <Label htmlFor="name" className="flex items-center space-x-2">
-                            <User className="w-4 h-4 text-gold" />
-                            <span>Full Name *</span>
-                          </Label>
-                          <Input id="name" name="name" value={formData.name} onChange={handleChange} placeholder="John Doe" required className="transition-all duration-200 focus:ring-2 focus:ring-gold" />
-                        </div>
-
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                          <div className="space-y-2">
-                            <Label htmlFor="email" className="flex items-center space-x-2">
-                              <Mail className="w-4 h-4 text-gold" />
-                              <span>Email *</span>
-                            </Label>
-                            <Input id="email" name="email" type="email" value={formData.email} onChange={handleChange} placeholder="john@example.com" required className="transition-all duration-200 focus:ring-2 focus:ring-gold" />
+                        {/* Trip type and optional return journey */}
+                        <div className={showBookingDetails ? "border-t border-gray-200 pt-4" : ""}>
+                          <p className="text-sm font-semibold text-gray-800 mb-2">Trip type</p>
+                          <div className="grid grid-cols-2 gap-2 mb-4" role="group" aria-label="Trip type">
+                            <button
+                              type="button"
+                              onClick={clearReturnTrip}
+                              className={`rounded-lg border-2 px-4 py-3 text-sm font-semibold transition-colors ${!isReturnTrip ? 'border-gold bg-gold/10 text-gray-900' : 'border-gray-200 bg-white text-gray-600 hover:border-gold/50'}`}
+                            >
+                              One Way
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setIsReturnTrip(true)}
+                              className={`rounded-lg border-2 px-4 py-3 text-sm font-semibold transition-colors ${isReturnTrip ? 'border-purple-500 bg-purple-100 text-purple-900' : 'border-gray-200 bg-white text-gray-600 hover:border-purple-300'}`}
+                            >
+                              Return Trip
+                            </button>
                           </div>
-                          <div className="space-y-2">
-                            <Label htmlFor="phone" className="flex items-center space-x-2">
-                              <Phone className="w-4 h-4 text-gold" />
-                              <span>Phone *</span>
-                            </Label>
-                            <Input id="phone" name="phone" type="tel" value={formData.phone} onChange={handleChange} placeholder="021 123 4567" required className="transition-all duration-200 focus:ring-2 focus:ring-gold" />
-                          </div>
-                        </div>
 
-                        {/* Notification Preference */}
-                        <div className="space-y-2">
-                          <Label className="flex items-center space-x-2">
-                            <Mail className="w-4 h-4 text-gold" />
-                            <span>Confirmation Preference</span>
-                          </Label>
-                          <div className="flex gap-4">
-                            {[
-                              { value: 'both', label: 'Email + SMS' },
-                              { value: 'email', label: 'Email only' },
-                              { value: 'sms', label: 'SMS only' }
-                            ].map(opt => (
-                              <label key={opt.value} className="flex items-center gap-2 cursor-pointer">
-                                <input
-                                  type="radio"
-                                  name="notificationPreference"
-                                  value={opt.value}
-                                  checked={formData.notificationPreference === opt.value}
-                                  onChange={handleChange}
-                                  className="text-gold focus:ring-gold"
-                                />
-                                <span className="text-sm text-gray-700">{opt.label}</span>
-                              </label>
-                            ))}
-                          </div>
-                        </div>
+                          {isReturnTrip && (
+                            <div className="rounded-xl border-2 border-purple-300 bg-purple-50 p-5 shadow-sm">
+                              <div className="flex items-start justify-between gap-4 mb-4">
+                                <div>
+                                  <h4 className="text-lg font-bold text-purple-900">↩ Return Trip</h4>
+                                  <p className="text-xs text-purple-700 mt-1">Both journeys will be included in your quote.</p>
+                                </div>
+                                <button type="button" onClick={clearReturnTrip} className="text-sm font-semibold text-purple-700 underline hover:text-purple-900">
+                                  Remove return trip
+                                </button>
+                              </div>
 
-                        <div className="space-y-2">
-                          <Label htmlFor="notes">Special Requests / Notes</Label>
-                          <Textarea id="notes" name="notes" value={formData.notes} onChange={handleChange} placeholder="Any special requirements or notes..." rows={3} className="transition-all duration-200 focus:ring-2 focus:ring-gold" />
+                              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-4">
+                                <div className="space-y-2">
+                                  <Label className="flex items-center space-x-2">
+                                    <Calendar className="w-4 h-4 text-purple-600" />
+                                    <span>Return Date</span>
+                                  </Label>
+                                  <CustomDatePicker
+                                    selected={returnDatePicker}
+                                    onChange={(date) => {
+                                      setReturnDatePicker(date);
+                                      if (date) {
+                                        const year = date.getFullYear();
+                                        const month = String(date.getMonth() + 1).padStart(2, '0');
+                                        const day = String(date.getDate()).padStart(2, '0');
+                                        setFormData(prev => ({ ...prev, returnDate: `${year}-${month}-${day}` }));
+                                      } else {
+                                        setFormData(prev => ({ ...prev, returnDate: '' }));
+                                      }
+                                    }}
+                                    placeholder="Select return date"
+                                    minDate={pickupDate || new Date()}
+                                  />
+                                </div>
+                                <div className="space-y-2">
+                                  <Label className="flex items-center space-x-2">
+                                    <Clock className="w-4 h-4 text-purple-600" />
+                                    <span>Return Time</span>
+                                  </Label>
+                                  <CustomTimePicker
+                                    selected={returnTimePicker}
+                                    onChange={(time) => {
+                                      setReturnTimePicker(time);
+                                      if (time) {
+                                        const hours = time.getHours().toString().padStart(2, '0');
+                                        const minutes = time.getMinutes().toString().padStart(2, '0');
+                                        setFormData(prev => ({ ...prev, returnTime: `${hours}:${minutes}` }));
+                                      } else {
+                                        setFormData(prev => ({ ...prev, returnTime: '' }));
+                                      }
+                                    }}
+                                    placeholder="Select return time"
+                                  />
+                                </div>
+                              </div>
+
+                              {showBookingDetails && (
+                                <div className="space-y-2 border-t border-purple-200 pt-4">
+                                  <Label htmlFor="returnFlightNumber" className="flex items-center space-x-2">
+                                    <Plane className="w-4 h-4 text-purple-600" />
+                                    <span>Return Flight Number <span className="text-sm font-normal text-purple-700">(Required when booking)</span></span>
+                                  </Label>
+                                  <Input id="returnFlightNumber" name="returnFlightNumber" value={formData.returnFlightNumber} onChange={handleChange} placeholder="e.g., NZ456" className="bg-white transition-all duration-200 focus:ring-2 focus:ring-purple-400" />
+                                </div>
+                              )}
+
+                              <p className="text-xs text-purple-800 mt-4">
+                                Return route: <strong>{formData.dropoffAddress || 'drop-off location'}</strong> → <strong>{formData.pickupAddress || 'pickup location'}</strong>
+                              </p>
+                            </div>
+                          )}
                         </div>
                       </div>
                     </CardContent>
                   </Card>
+
+                  {showBookingDetails && (
+                    <div>
+                      {/* Contact Information */}
+                      <Card className="border-2 border-gray-200 shadow-lg">
+                        <CardContent className="p-8">
+                          <div className="flex items-center justify-between mb-6">
+                            <h2 className="text-2xl font-bold text-gray-900">Contact Information</h2>
+                            {isReturningCustomer && (
+                              <div className="flex items-center gap-2">
+                                <span className="text-sm text-green-600 font-medium">Welcome back!</span>
+                                <button type="button" onClick={clearSavedCustomer} className="text-xs text-gray-400 hover:text-red-500 underline">Not you?</button>
+                              </div>
+                            )}
+                          </div>
+
+                          <div className="space-y-6">
+                            <div className="space-y-2">
+                              <Label htmlFor="name" className="flex items-center space-x-2">
+                                <User className="w-4 h-4 text-gold" />
+                                <span>Full Name *</span>
+                              </Label>
+                              <Input id="name" name="name" value={formData.name} onChange={handleChange} placeholder="John Doe" required className="transition-all duration-200 focus:ring-2 focus:ring-gold" />
+                            </div>
+
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                              <div className="space-y-2">
+                                <Label htmlFor="email" className="flex items-center space-x-2">
+                                  <Mail className="w-4 h-4 text-gold" />
+                                  <span>Email *</span>
+                                </Label>
+                                <Input id="email" name="email" type="email" value={formData.email} onChange={handleChange} placeholder="john@example.com" required className="transition-all duration-200 focus:ring-2 focus:ring-gold" />
+                              </div>
+                              <div className="space-y-2">
+                                <Label htmlFor="phone" className="flex items-center space-x-2">
+                                  <Phone className="w-4 h-4 text-gold" />
+                                  <span>Phone *</span>
+                                </Label>
+                                <Input id="phone" name="phone" type="tel" value={formData.phone} onChange={handleChange} placeholder="021 123 4567" required className="transition-all duration-200 focus:ring-2 focus:ring-gold" />
+                              </div>
+                            </div>
+
+                            {/* Notification Preference */}
+                            <div className="space-y-2">
+                              <Label htmlFor="notes">Special Requests / Notes</Label>
+                              <Textarea id="notes" name="notes" value={formData.notes} onChange={handleChange} placeholder="Any special requirements or notes..." rows={3} className="transition-all duration-200 focus:ring-2 focus:ring-gold" />
+                            </div>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    </div>
+                  )}
                 </div>
 
                 {/* Price Summary - Right Side */}
@@ -901,12 +866,12 @@ export const BookNow = () => {
                             <div className="rounded-xl border border-gold/30 bg-gold/5 p-4">
                               <p className="font-semibold text-gray-900 mb-1">Choose your vehicle</p>
                               <p className="text-xs text-gray-600 mb-3">
-                                Prices start from {vehicleQuotes['five-seat'] ? '$' + vehicleQuotes['five-seat'].totalPrice.toFixed(2) : 'the standard fare'}. 7 Seats is selected by default.
+                                Prices start from {vehicleQuotes['five-seat'] ? '$' + vehicleQuotes['five-seat'].totalPrice.toFixed(2) : 'the standard fare'}. Standard 5-Seater is selected by default. Select the Comfort 7-Seater to see its current price.
                               </p>
                               <div className="grid grid-cols-1 gap-3">
                                 {[
-                                  { value: 'five-seat', title: '5 Seats', note: '1–3 passengers · up to 3 checked bags' },
-                                  { value: 'seven-seat', title: '7 Seats', note: 'Recommended · more room · ordinary luggage included' },
+                                  { value: 'five-seat', title: 'Standard 5-Seater', note: '1–3 passengers · up to 3 checked bags' },
+                                  { value: 'seven-seat', title: 'Comfort 7-Seater', note: 'More room · ordinary luggage included' },
                                 ].map(option => {
                                   const optionQuote = vehicleQuotes[option.value];
                                   return (
@@ -949,9 +914,15 @@ export const BookNow = () => {
                             <div className="flex justify-between">
                               <span className="text-gray-600">Trip fare</span>
                               <span className="font-medium">
-                                ${pricing.subtotal.toFixed(2)}
+                                ${(pricing.subtotal - (pricing.nightSurcharge || 0)).toFixed(2)}
                               </span>
                             </div>
+                            {pricing.nightSurcharge > 0 && (
+                              <div className="flex justify-between text-gray-600">
+                                <span>Night surcharge (11pm–6am)</span>
+                                <span className="font-medium">${pricing.nightSurcharge.toFixed(2)}</span>
+                              </div>
+                            )}
                             {pricing.stripeFee > 0 && (
                               <div className="flex justify-between text-gray-500">
                                 <span>Card processing fee</span>
@@ -997,74 +968,87 @@ export const BookNow = () => {
                         </div>
                       )}
 
-                      {/* Secure Payment Info — card marks are inline SVG, never
-                          hotlinked: the Wikimedia logos this used to load are
-                          blocked, which left bare "VisaMastercard" alt text. */}
-                      <div className="mt-6 p-4 bg-gray-50 rounded-xl border border-gray-200">
-                        <div className="flex items-center gap-3 mb-2">
-                          <ShieldCheck className="w-5 h-5 text-green-600" />
-                          <span className="font-semibold text-gray-800">Secure Payment</span>
-                        </div>
-                        <p className="text-sm text-gray-600 mb-3">Pay securely with credit/debit card</p>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="flex items-center gap-1.5 bg-white border border-gray-200 rounded-md px-2.5 py-1.5">
-                            <svg viewBox="0 0 24 24" className="w-7 h-4" role="img" aria-label="Visa" fill="#1A1F71">
-                              <path d="M9.5 4h5l3.5 8-3.5 8h-5l3.5-8z"/>
-                              <path d="M4 4h5l3.5 8L9 20H4l3.5-8z" fill="#FF5F00"/>
-                            </svg>
-                            <span className="text-xs font-medium text-gray-700">Visa</span>
-                          </span>
-                          <span className="flex items-center gap-1.5 bg-white border border-gray-200 rounded-md px-2.5 py-1.5">
-                            <svg viewBox="0 0 24 24" className="w-7 h-4" role="img" aria-label="Mastercard">
-                              <circle cx="9" cy="12" r="7" fill="#EB001B"/>
-                              <circle cx="15" cy="12" r="7" fill="#F79E1B"/>
-                              <path d="M12 6.5a7 7 0 000 11 7 7 0 000-11z" fill="#FF5F00"/>
-                            </svg>
-                            <span className="text-xs font-medium text-gray-700">Mastercard</span>
-                          </span>
-                          <span className="flex items-center gap-1 text-xs text-gray-400 ml-1">
-                            <Lock className="w-3 h-3" />
-                            Powered by Stripe
-                          </span>
-                        </div>
-                      </div>
+                      {showBookingDetails ? (
+                        <>
+                          {/* Secure Payment Info — card marks are inline SVG, never
+                              hotlinked: the Wikimedia logos this used to load are
+                              blocked, which left bare "VisaMastercard" alt text. */}
+                          <div className="mt-6 p-4 bg-gray-50 rounded-xl border border-gray-200">
+                            <div className="flex items-center gap-3 mb-2">
+                              <ShieldCheck className="w-5 h-5 text-green-600" />
+                              <span className="font-semibold text-gray-800">Secure Payment</span>
+                            </div>
+                            <p className="text-sm text-gray-600 mb-3">Pay securely with credit/debit card</p>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="flex items-center gap-1.5 bg-white border border-gray-200 rounded-md px-2.5 py-1.5">
+                                <svg viewBox="0 0 24 24" className="w-7 h-4" role="img" aria-label="Visa" fill="#1A1F71">
+                                  <path d="M9.5 4h5l3.5 8-3.5 8h-5l3.5-8z"/>
+                                  <path d="M4 4h5l3.5 8L9 20H4l3.5-8z" fill="#FF5F00"/>
+                                </svg>
+                                <span className="text-xs font-medium text-gray-700">Visa</span>
+                              </span>
+                              <span className="flex items-center gap-1.5 bg-white border border-gray-200 rounded-md px-2.5 py-1.5">
+                                <svg viewBox="0 0 24 24" className="w-7 h-4" role="img" aria-label="Mastercard">
+                                  <circle cx="9" cy="12" r="7" fill="#EB001B"/>
+                                  <circle cx="15" cy="12" r="7" fill="#F79E1B"/>
+                                  <path d="M12 6.5a7 7 0 000 11 7 7 0 000-11z" fill="#FF5F00"/>
+                                </svg>
+                                <span className="text-xs font-medium text-gray-700">Mastercard</span>
+                              </span>
+                              <span className="flex items-center gap-1 text-xs text-gray-400 ml-1">
+                                <Lock className="w-3 h-3" />
+                                Powered by Stripe
+                              </span>
+                            </div>
+                          </div>
 
-                      {/* Cancellation terms must be shown BEFORE payment — a fee
-                          the customer never saw is very hard to enforce. */}
-                      <div className="mt-6 bg-gray-50 border border-gray-200 rounded-lg p-4 text-xs text-gray-700">
-                        <p className="font-semibold text-gray-900 mb-2">Cancellation policy — please read before booking</p>
-                        <ul className="space-y-1">
-                          <li>• <strong>48+ hours' notice:</strong> full refund of the fare</li>
-                          <li>• <strong>24–48 hours:</strong> 75% refunded &nbsp;·&nbsp; <strong>12–24 hours:</strong> 50% refunded</li>
-                          <li>• <strong>4–12 hours:</strong> 25% refunded &nbsp;·&nbsp; <strong>under 4 hours or no-show:</strong> no refund</li>
-                          <li>• Payment processing fees are non-refundable on cancellation.</li>
-                          <li>• Free changes with 12+ hours' notice. Flight delays are covered when you give us your flight number.</li>
-                        </ul>
-                        <label className="flex items-start gap-2 mt-3 cursor-pointer">
-                          <input
-                            type="checkbox"
-                            required
-                            checked={formData.acceptedTerms}
-                            onChange={(e) => setFormData(prev => ({ ...prev, acceptedTerms: e.target.checked }))}
-                            className="w-4 h-4 mt-0.5 text-gold border-gray-300 rounded focus:ring-gold"
-                          />
-                          <span>
-                            I have read and accept the{' '}
-                            <Link to="/terms-and-conditions" target="_blank" className="underline font-semibold text-gray-900">
-                              Terms &amp; Conditions
-                            </Link>{' '}
-                            and the cancellation policy above.
-                          </span>
-                        </label>
-                      </div>
+                          {/* Cancellation terms are shown only after the customer accepts the quote. */}
+                          <div className="mt-6 bg-gray-50 border border-gray-200 rounded-lg p-4 text-xs text-gray-700">
+                            <p className="font-semibold text-gray-900 mb-2">Cancellation policy — please read before booking</p>
+                            <ul className="space-y-1">
+                              <li>• <strong>24 hours or more:</strong> full refund of the fare</li>
+                              <li>• <strong>4–24 hours:</strong> 25% of the fare refunded</li>
+                              <li>• <strong>Under 4 hours or no-show:</strong> no refund</li>
+                              <li>• Payment processing fees are non-refundable on cancellation.</li>
+                              <li>• Free changes with 12+ hours' notice. Flight delays are covered when you give us your flight number.</li>
+                            </ul>
+                            <label className="flex items-start gap-2 mt-3 cursor-pointer">
+                              <input
+                                type="checkbox"
+                                required
+                                checked={formData.acceptedTerms}
+                                onChange={(e) => setFormData(prev => ({ ...prev, acceptedTerms: e.target.checked }))}
+                                className="w-4 h-4 mt-0.5 text-gold border-gray-300 rounded focus:ring-gold"
+                              />
+                              <span>
+                                I have read and accept the{' '}
+                                <Link to="/terms-and-conditions" target="_blank" className="underline font-semibold text-gray-900">
+                                  Terms &amp; Conditions
+                                </Link>{' '}
+                                and the cancellation policy above.
+                              </span>
+                            </label>
+                          </div>
 
-                      <Button
-                        type="submit"
-                        className="w-full mt-4 bg-gold hover:bg-gold/90 text-black font-semibold py-6 text-lg transition-colors duration-200"
-                        disabled={pricing.calculating || pricing.totalPrice === 0 || isProcessingPayment || !formData.acceptedTerms}
-                      >
-                        {isProcessingPayment ? 'Processing...' : 'Book Now'}
-                      </Button>
+                          <Button
+                            type="submit"
+                            className="w-full mt-4 bg-gold hover:bg-gold/90 text-black font-semibold py-6 text-lg transition-colors duration-200"
+                            disabled={pricing.calculating || pricing.totalPrice === 0 || isProcessingPayment || !formData.acceptedTerms}
+                          >
+                            {isProcessingPayment ? 'Processing...' : 'Book Now'}
+                          </Button>
+                        </>
+                      ) : pricing.totalPrice > 0 ? (
+                        <div className="mt-6 space-y-3">
+                          <p className="text-sm text-center text-gray-600">Happy with your quote? Continue to enter passenger and flight details.</p>
+                          <Button type="button" onClick={revealBookingDetails} disabled={hasInsufficientNotice} className="w-full bg-gold hover:bg-gold/90 text-black font-semibold py-6 text-lg transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed">
+                            Continue to Booking
+                          </Button>
+                          <p className="text-xs text-center text-gray-500">
+                            If online booking is unsuccessful, please <Link to="/contact" className="font-semibold text-blue-700 hover:underline">send a booking enquiry</Link> with your trip details.
+                          </p>
+                        </div>
+                      ) : null}
                     </CardContent>
                   </Card>
                 </div>
