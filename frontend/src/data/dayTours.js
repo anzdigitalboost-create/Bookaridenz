@@ -6,8 +6,8 @@
 
 export const DAY_TOUR_VEHICLES = [
   { id: 'five-seat', label: 'Sedan', maxPassengers: 3, overtimePerHour: 80 },
-  { id: 'seven-seat', label: 'People mover', maxPassengers: 5, overtimePerHour: 100 },
-  { id: 'twelve-seat', label: 'Mercedes 12-seater', maxPassengers: 11, overtimePerHour: 150 },
+  { id: 'seven-seat', label: '7-seater', maxPassengers: 5, overtimePerHour: 100 },
+  { id: 'twelve-seat', label: '12-seater Van', maxPassengers: 11, overtimePerHour: 150 },
 ];
 
 export const DAY_TOURS = [
