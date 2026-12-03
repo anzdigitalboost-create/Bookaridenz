@@ -22,6 +22,7 @@ const DROPOFF_QUICK_ADDRESSES = [
   { label: 'Auckland Airport', address: 'Auckland Airport, Ray Emery Drive, Mangere, Auckland 2022, New Zealand' },
   { label: 'Auckland Domestic', address: 'Auckland Airport, Ray Emery Drive, Mangere, Auckland 2022, New Zealand' },
 ];
+const HOBBITON_DESTINATION = /hobbiton|matamata|waitomo|hinuera/i;
 const MIN_BOOKING_NOTICE_HOURS = 12;
 
 function getNZOffset(dateStr) {
@@ -543,6 +544,13 @@ export const BookNow = () => {
                               {qa.label}
                             </button>
                           ))}
+                          <Link
+                            to="/hobbiton-tours"
+                            onClick={() => trackEvent('hobbiton_tours_click', { source: 'booking_chip' })}
+                            className="text-xs px-3 py-1.5 rounded-full border border-gold bg-gold/10 text-gray-900 hover:bg-gold hover:text-black transition-colors"
+                          >
+                            Hobbiton day tour →
+                          </Link>
                         </div>
                         <GoogleAddressInput
                           id="dropoffAddress"
@@ -552,6 +560,22 @@ export const BookNow = () => {
                           placeholder="Start typing destination..."
                           required
                         />
+                        {HOBBITON_DESTINATION.test(formData.dropoffAddress || '') && (
+                          <div className="mt-3 rounded-lg border border-gold bg-gold/10 p-4 text-sm text-gray-800">
+                            <p className="font-semibold text-gray-900">Going to Hobbiton?</p>
+                            <p className="mt-1">
+                              Our fixed-price day tour is usually better value than two one-way trips: return from anywhere in Auckland,
+                              your driver waits during the tour, up to 10 hours, from $650 per vehicle (GST incl.). Waitomo add-on available.
+                            </p>
+                            <Link
+                              to="/hobbiton-tours"
+                              onClick={() => trackEvent('hobbiton_tours_click', { source: 'booking_dropoff_match' })}
+                              className="inline-block mt-2 font-semibold text-gray-900 underline hover:text-gold"
+                            >
+                              See Hobbiton day tour packages →
+                            </Link>
+                          </div>
+                        )}
                       </div>
 
                       {/* Date & Time */}
