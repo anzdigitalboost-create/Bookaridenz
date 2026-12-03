@@ -37,7 +37,7 @@ const FAQS = [
   },
   {
     q: 'How long is the day, and what if we run over?',
-    a: 'The package includes up to 10 hours with your vehicle and driver, which suits a Hobbiton tour (and Waitomo on the two-stop package) with time to spare. If the day runs past 10 hours, extra time is charged afterwards per hour: Sedan $80, People mover $100, Mercedes 12-seater $150 (GST incl.).',
+    a: 'The package includes up to 10 hours with your vehicle and driver, which suits a Hobbiton tour (and Waitomo on the two-stop package) with time to spare. If the day runs past 10 hours, extra time is charged afterwards per hour: Sedan $80, 7-seater $100, 12-seater Van $150 (GST incl.).',
   },
   {
     q: 'Is GST included?',
