@@ -381,7 +381,7 @@ export const HobbitonDayTours = () => {
                 <Button onClick={handleSubmit} disabled={submitting || !quote} className="w-full bg-gold hover:bg-gold/90 text-black font-semibold py-6 text-lg">
                   <Lock className="w-4 h-4 mr-2" />Book and pay securely
                 </Button>
-                <p className="flex items-center gap-2 text-xs text-gray-500"><ShieldCheck className="w-4 h-4" />Secure payment by Stripe. Online bookings need at least 12 hours notice.</p>
+                <p className="flex items-center gap-2 text-xs text-gray-500"><ShieldCheck className="w-4 h-4" />Secure payment by Stripe. Online bookings need at least 24 hours notice.</p>
                 <p className="text-xs text-gray-500">Includes up to 10 hours. Extra time: {formatNzd(vehicle.overtimePerHour)}/hour, charged afterwards. Tickets not included.</p>
               </CardContent>
             </Card>
