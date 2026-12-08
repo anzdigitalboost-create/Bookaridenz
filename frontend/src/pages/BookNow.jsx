@@ -174,7 +174,8 @@ export const BookNow = () => {
   const passengerCount = parseInt(formData.passengers, 10) || 1;
   const luggageUnits = luggageUnitsOf(formData.checkedBags, formData.cabinBags);
   const needsBiggerVehicleForLuggage = luggageUnits > FIVE_SEAT_MAX_LUGGAGE_UNITS;
-  const luggageMissing = [formData.checkedBags, formData.cabinBags, formData.smallBags].some(v => v === '' || v == null);
+  // Checked and cabin bags are required; backpacks are optional.
+  const luggageMissing = [formData.checkedBags, formData.cabinBags].some(v => v === '' || v == null);
   const canChooseVehicle = passengerCount <= 3 && !needsBiggerVehicleForLuggage;
   const vehicleLabels = {
     'five-seat': '5 Seats',
@@ -310,7 +311,7 @@ export const BookNow = () => {
       return;
     }
     if (luggageMissing) {
-      toast.error('Please tell us your luggage: checked bags, cabin bags and backpacks (enter 0 if none).');
+      toast.error('Please enter your checked bags and cabin bags (enter 0 if none).');
       document.getElementById('checkedBags')?.focus();
       return;
     }
@@ -328,7 +329,7 @@ export const BookNow = () => {
     if (!formData.pickupAddress || !formData.dropoffAddress) { toast.error('Please enter both pickup and drop-off addresses'); return; }
     if (!formData.date || !formData.time) { toast.error('Please select pickup date and time'); return; }
     if (hasInsufficientNotice) { toast.error(`Online bookings need at least ${MIN_BOOKING_NOTICE_HOURS} hours notice. For anything sooner, please call us on ${siteConfig.phone || '021 743 321'}.`); return; }
-    if (luggageMissing) { toast.error('Please tell us your luggage: checked bags, cabin bags and backpacks (enter 0 if none).'); return; }
+    if (luggageMissing) { toast.error('Please enter your checked bags and cabin bags (enter 0 if none).'); return; }
     if (availabilityError) { toast.error(availabilityError); return; }
     if (!formData.name || !formData.email || !formData.phone) { toast.error('Please fill in all contact information'); return; }
 
@@ -674,7 +675,7 @@ export const BookNow = () => {
                         <p className="font-semibold text-gray-900 flex items-center gap-2 mb-1">
                           <Luggage className="w-4 h-4" /> Luggage *
                         </p>
-                        <p className="text-xs text-gray-600 mb-3">Required so we send a vehicle with enough room. Enter 0 if you have none.</p>
+                        <p className="text-xs text-gray-600 mb-3">Checked and cabin bags are required so we send a vehicle with enough room. Enter 0 if you have none.</p>
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                           <div>
                             <Label htmlFor="checkedBags" className="text-sm font-medium text-gray-900">Checked bags *</Label>
@@ -721,7 +722,7 @@ export const BookNow = () => {
                             <p className="text-[11px] text-gray-500 mt-1">Carry-on wheelie bags</p>
                           </div>
                           <div>
-                            <Label htmlFor="smallBags" className="text-sm font-medium text-gray-900">Backpacks / small bags *</Label>
+                            <Label htmlFor="smallBags" className="text-sm font-medium text-gray-900">Backpacks / small bags <span className="font-normal text-gray-500">(optional)</span></Label>
                             <Input
                               id="smallBags"
                               type="number"
@@ -729,7 +730,6 @@ export const BookNow = () => {
                               max="20"
                               inputMode="numeric"
                               placeholder="0"
-                              required
                               value={formData.smallBags}
                               onChange={(e) => {
                                 const raw = e.target.value;
@@ -738,7 +738,7 @@ export const BookNow = () => {
                                   smallBags: raw === '' ? '' : Math.max(0, Math.min(20, parseInt(raw, 10) || 0)),
                                 }));
                               }}
-                              className={'mt-1 bg-white ' + (formData.smallBags === '' ? 'border-amber-400' : '')}
+                              className="mt-1 bg-white"
                             />
                             <p className="text-[11px] text-gray-500 mt-1">Fits at your feet, no extra space needed</p>
                           </div>
