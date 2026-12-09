@@ -37,7 +37,7 @@ const FAQS = [
   },
   {
     q: 'How long is the day, and what if we run over?',
-    a: 'The package includes up to 10 hours with your vehicle and driver, which suits a Hobbiton tour (and Waitomo on the two-stop package) with time to spare. If the day runs past 10 hours, extra time is charged afterwards per hour: Sedan $80, People mover $100, Mercedes 12-seater $150 (GST incl.).',
+    a: 'The package includes up to 10 hours with your vehicle and driver, which suits a Hobbiton tour (and Waitomo on the two-stop package) with time to spare. If the day runs past 10 hours, extra time is charged afterwards per hour: Sedan $80, 7-seater $100, 12-seater Van $150 (GST incl.).',
   },
   {
     q: 'Is GST included?',
@@ -381,7 +381,7 @@ export const HobbitonDayTours = () => {
                 <Button onClick={handleSubmit} disabled={submitting || !quote} className="w-full bg-gold hover:bg-gold/90 text-black font-semibold py-6 text-lg">
                   <Lock className="w-4 h-4 mr-2" />Book and pay securely
                 </Button>
-                <p className="flex items-center gap-2 text-xs text-gray-500"><ShieldCheck className="w-4 h-4" />Secure payment by Stripe. Online bookings need at least 12 hours notice.</p>
+                <p className="flex items-center gap-2 text-xs text-gray-500"><ShieldCheck className="w-4 h-4" />Secure payment by Stripe. Online bookings need at least 24 hours notice.</p>
                 <p className="text-xs text-gray-500">Includes up to 10 hours. Extra time: {formatNzd(vehicle.overtimePerHour)}/hour, charged afterwards. Tickets not included.</p>
               </CardContent>
             </Card>
