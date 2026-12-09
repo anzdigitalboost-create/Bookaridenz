@@ -22,7 +22,16 @@ const DROPOFF_QUICK_ADDRESSES = [
   { label: 'Auckland Airport', address: 'Auckland Airport, Ray Emery Drive, Mangere, Auckland 2022, New Zealand' },
   { label: 'Auckland Domestic', address: 'Auckland Airport, Ray Emery Drive, Mangere, Auckland 2022, New Zealand' },
 ];
-const MIN_BOOKING_NOTICE_HOURS = 12;
+const HOBBITON_DESTINATION = /hobbiton|matamata|waitomo|hinuera/i;
+// Holiday-season rule (Dec 2026): every online booking needs a full day's
+// notice so a driver and vehicle can be arranged. Keep in sync with
+// MIN_BOOKING_NOTICE_HOURS in api/bookings.js.
+const MIN_BOOKING_NOTICE_HOURS = 24;
+// A five-seater carries at most 3 luggage units: checked bag = 1, cabin bag =
+// 0.5, backpack/small bag = 0 (goes at the passenger's feet). Keep in sync
+// with resolveVehicleType in api/_lib/pricing.js.
+const FIVE_SEAT_MAX_LUGGAGE_UNITS = 3;
+const luggageUnitsOf = (checked, cabin) => (parseInt(checked, 10) || 0) + 0.5 * (parseInt(cabin, 10) || 0);
 
 function getNZOffset(dateStr) {
   try {
@@ -57,8 +66,10 @@ export const BookNow = () => {
     vehicleType: 'five-seat',
     vipAirportPickup: false,
     oversizedLuggage: false,
-    cabinBags: 0,
-    checkedBags: 0,
+    // Luggage starts empty so the customer has to answer (0 is a valid answer).
+    cabinBags: '',
+    checkedBags: '',
+    smallBags: '',
     oversizedLuggageCount: 0,
     childSeats: 0,
     boosterSeats: 0,
@@ -161,8 +172,11 @@ export const BookNow = () => {
   const hasInsufficientNotice = pickupNoticeHours != null && pickupNoticeHours < MIN_BOOKING_NOTICE_HOURS;
 
   const passengerCount = parseInt(formData.passengers, 10) || 1;
-  const checkedBagCount = parseInt(formData.checkedBags, 10) || 0;
-  const canChooseVehicle = passengerCount <= 3 && checkedBagCount <= 3;
+  const luggageUnits = luggageUnitsOf(formData.checkedBags, formData.cabinBags);
+  const needsBiggerVehicleForLuggage = luggageUnits > FIVE_SEAT_MAX_LUGGAGE_UNITS;
+  // Checked and cabin bags are required; backpacks are optional.
+  const luggageMissing = [formData.checkedBags, formData.cabinBags].some(v => v === '' || v == null);
+  const canChooseVehicle = passengerCount <= 3 && !needsBiggerVehicleForLuggage;
   const vehicleLabels = {
     'five-seat': '5 Seats',
     'seven-seat': '7 Seats',
@@ -172,7 +186,7 @@ export const BookNow = () => {
   useEffect(() => {
     const automaticVehicle = passengerCount >= 6
       ? 'twelve-seat'
-      : (passengerCount >= 4 || checkedBagCount > 3 ? 'seven-seat' : null);
+      : (passengerCount >= 4 || needsBiggerVehicleForLuggage ? 'seven-seat' : null);
     if (automaticVehicle) {
       setFormData(prev => prev.vehicleType === automaticVehicle
         ? prev
@@ -180,7 +194,7 @@ export const BookNow = () => {
     } else if (!['five-seat', 'seven-seat'].includes(formData.vehicleType)) {
       setFormData(prev => ({ ...prev, vehicleType: 'five-seat' }));
     }
-  }, [passengerCount, checkedBagCount, formData.vehicleType]);
+  }, [passengerCount, needsBiggerVehicleForLuggage, formData.vehicleType]);
 
   // Calculate price when key fields change
   const priceCalcRef = useRef(0); // Guard against stale API responses
@@ -293,7 +307,12 @@ export const BookNow = () => {
 
   const revealBookingDetails = () => {
     if (hasInsufficientNotice) {
-      toast.error('Online bookings require at least 12 hours notice. Please contact us for urgent travel.');
+      toast.error(`Online bookings need at least ${MIN_BOOKING_NOTICE_HOURS} hours notice. For anything sooner, please call us on ${siteConfig.phone || '021 743 321'}.`);
+      return;
+    }
+    if (luggageMissing) {
+      toast.error('Please enter your checked bags and cabin bags (enter 0 if none).');
+      document.getElementById('checkedBags')?.focus();
       return;
     }
     setShowBookingDetails(true);
@@ -309,7 +328,8 @@ export const BookNow = () => {
     if (!formData.serviceType) { toast.error('Please select a service type'); return; }
     if (!formData.pickupAddress || !formData.dropoffAddress) { toast.error('Please enter both pickup and drop-off addresses'); return; }
     if (!formData.date || !formData.time) { toast.error('Please select pickup date and time'); return; }
-    if (hasInsufficientNotice) { toast.error('Online bookings require at least 12 hours notice. Please contact us for urgent travel.'); return; }
+    if (hasInsufficientNotice) { toast.error(`Online bookings need at least ${MIN_BOOKING_NOTICE_HOURS} hours notice. For anything sooner, please call us on ${siteConfig.phone || '021 743 321'}.`); return; }
+    if (luggageMissing) { toast.error('Please enter your checked bags and cabin bags (enter 0 if none).'); return; }
     if (availabilityError) { toast.error(availabilityError); return; }
     if (!formData.name || !formData.email || !formData.phone) { toast.error('Please fill in all contact information'); return; }
 
@@ -543,6 +563,13 @@ export const BookNow = () => {
                               {qa.label}
                             </button>
                           ))}
+                          <Link
+                            to="/hobbiton-tours"
+                            onClick={() => trackEvent('hobbiton_tours_click', { source: 'booking_chip' })}
+                            className="text-xs px-3 py-1.5 rounded-full border border-gold bg-gold/10 text-gray-900 hover:bg-gold hover:text-black transition-colors"
+                          >
+                            Hobbiton day tour →
+                          </Link>
                         </div>
                         <GoogleAddressInput
                           id="dropoffAddress"
@@ -552,6 +579,22 @@ export const BookNow = () => {
                           placeholder="Start typing destination..."
                           required
                         />
+                        {HOBBITON_DESTINATION.test(formData.dropoffAddress || '') && (
+                          <div className="mt-3 rounded-lg border border-gold bg-gold/10 p-4 text-sm text-gray-800">
+                            <p className="font-semibold text-gray-900">Going to Hobbiton?</p>
+                            <p className="mt-1">
+                              Our fixed-price day tour is usually better value than two one-way trips: return from anywhere in Auckland,
+                              your driver waits during the tour, up to 10 hours, from $650 per vehicle (GST incl.). Waitomo add-on available.
+                            </p>
+                            <Link
+                              to="/hobbiton-tours"
+                              onClick={() => trackEvent('hobbiton_tours_click', { source: 'booking_dropoff_match' })}
+                              className="inline-block mt-2 font-semibold text-gray-900 underline hover:text-gold"
+                            >
+                              See Hobbiton day tour packages →
+                            </Link>
+                          </div>
+                        )}
                       </div>
 
                       {/* Date & Time */}
@@ -599,7 +642,8 @@ export const BookNow = () => {
 
                       {hasInsufficientNotice && (
                         <div className="mb-6 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800" role="alert">
-                          Online bookings require at least 12 hours notice. Please contact us directly for urgent travel.
+                          Online bookings need at least {MIN_BOOKING_NOTICE_HOURS} hours notice. For anything sooner, please call us on{' '}
+                          <a href={`tel:${siteConfig.phone || '021 743 321'}`} className="font-semibold underline">{siteConfig.phone || '021 743 321'}</a>.
                         </div>
                       )}
 
@@ -626,27 +670,83 @@ export const BookNow = () => {
                         <p className="text-xs text-gray-500 mt-1">The quote automatically selects a vehicle for the group size. Larger vehicles include ordinary checked luggage.</p>
                       </div>
 
-                      {showBookingDetails && (
-                        <div className="mb-6 bg-blue-50 p-4 rounded-lg border border-blue-200">
-                          <Label htmlFor="checkedBags" className="font-semibold text-gray-900 flex items-center gap-2">
-                            <Luggage className="w-4 h-4" /> Checked luggage
-                          </Label>
-                          <Input
-                            id="checkedBags"
-                            type="number"
-                            min="0"
-                            max="20"
-                            inputMode="numeric"
-                            value={formData.checkedBags}
-                            onChange={(e) => setFormData(prev => ({
-                              ...prev,
-                              checkedBags: Math.max(0, Math.min(20, parseInt(e.target.value, 10) || 0)),
-                            }))}
-                            className="mt-2"
-                          />
-                          <p className="text-xs text-gray-600 mt-1">Number of checked bags. The quote updates automatically if a larger vehicle is needed.</p>
+                      {/* Luggage (required) */}
+                      <div className="mb-6 bg-blue-50 p-4 rounded-lg border border-blue-200">
+                        <p className="font-semibold text-gray-900 flex items-center gap-2 mb-1">
+                          <Luggage className="w-4 h-4" /> Luggage *
+                        </p>
+                        <p className="text-xs text-gray-600 mb-3">Checked and cabin bags are required so we send a vehicle with enough room. Enter 0 if you have none.</p>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                          <div>
+                            <Label htmlFor="checkedBags" className="text-sm font-medium text-gray-900">Checked bags *</Label>
+                            <Input
+                              id="checkedBags"
+                              type="number"
+                              min="0"
+                              max="20"
+                              inputMode="numeric"
+                              placeholder="0"
+                              required
+                              value={formData.checkedBags}
+                              onChange={(e) => {
+                                const raw = e.target.value;
+                                setFormData(prev => ({
+                                  ...prev,
+                                  checkedBags: raw === '' ? '' : Math.max(0, Math.min(20, parseInt(raw, 10) || 0)),
+                                }));
+                              }}
+                              className={'mt-1 bg-white ' + (formData.checkedBags === '' ? 'border-amber-400' : '')}
+                            />
+                            <p className="text-[11px] text-gray-500 mt-1">Large suitcases that go in the hold</p>
+                          </div>
+                          <div>
+                            <Label htmlFor="cabinBags" className="text-sm font-medium text-gray-900">Cabin bags *</Label>
+                            <Input
+                              id="cabinBags"
+                              type="number"
+                              min="0"
+                              max="20"
+                              inputMode="numeric"
+                              placeholder="0"
+                              required
+                              value={formData.cabinBags}
+                              onChange={(e) => {
+                                const raw = e.target.value;
+                                setFormData(prev => ({
+                                  ...prev,
+                                  cabinBags: raw === '' ? '' : Math.max(0, Math.min(20, parseInt(raw, 10) || 0)),
+                                }));
+                              }}
+                              className={'mt-1 bg-white ' + (formData.cabinBags === '' ? 'border-amber-400' : '')}
+                            />
+                            <p className="text-[11px] text-gray-500 mt-1">Carry-on wheelie bags</p>
+                          </div>
+                          <div>
+                            <Label htmlFor="smallBags" className="text-sm font-medium text-gray-900">Backpacks / small bags <span className="font-normal text-gray-500">(optional)</span></Label>
+                            <Input
+                              id="smallBags"
+                              type="number"
+                              min="0"
+                              max="20"
+                              inputMode="numeric"
+                              placeholder="0"
+                              value={formData.smallBags}
+                              onChange={(e) => {
+                                const raw = e.target.value;
+                                setFormData(prev => ({
+                                  ...prev,
+                                  smallBags: raw === '' ? '' : Math.max(0, Math.min(20, parseInt(raw, 10) || 0)),
+                                }));
+                              }}
+                              className="mt-1 bg-white"
+                            />
+                            <p className="text-[11px] text-gray-500 mt-1">Fits at your feet, no extra space needed</p>
+                          </div>
                         </div>
-                      )}
+                        {needsBiggerVehicleForLuggage && passengerCount < 4 && (
+                          <p className="text-xs text-blue-800 mt-3">This much luggage needs our 7-seater, so the quote uses it automatically.</p>
+                        )}
+                      </div>
 
                       {/* Flight Details & Return Journey */}
                       <div className="bg-gray-50 p-6 rounded-lg mb-6 border border-gray-200">
