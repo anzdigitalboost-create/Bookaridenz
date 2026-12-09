@@ -23,6 +23,11 @@ const DROPOFF_QUICK_ADDRESSES = [
   { label: 'Auckland Domestic', address: 'Auckland Airport, Ray Emery Drive, Mangere, Auckland 2022, New Zealand' },
 ];
 const HOBBITON_DESTINATION = /hobbiton|matamata|waitomo|hinuera/i;
+// Airport trips need a flight number. Keep in step with api/_lib/flight.js.
+// "Airport Oaks" is a residential suburb next to AKL, not the airport.
+const AIRPORT_ADDRESS = /\bairport\b(?!\s+oaks)/i;
+const isValidFlightNumber = (value) =>
+  /^(?=.*[A-Za-z])[A-Za-z0-9]{2,3}\d{1,4}[A-Za-z]?$/.test(String(value || '').replace(/[\s-]/g, ''));
 // Holiday-season rule (Dec 2026): every online booking needs a full day's
 // notice so a driver and vehicle can be arranged. Keep in sync with
 // MIN_BOOKING_NOTICE_HOURS in api/bookings.js.
@@ -177,6 +182,9 @@ export const BookNow = () => {
   // Checked and cabin bags are required; backpacks are optional.
   const luggageMissing = [formData.checkedBags, formData.cabinBags].some(v => v === '' || v == null);
   const canChooseVehicle = passengerCount <= 3 && !needsBiggerVehicleForLuggage;
+  const isAirportTrip = AIRPORT_ADDRESS.test(formData.pickupAddress || '') || AIRPORT_ADDRESS.test(formData.dropoffAddress || '');
+  const flightMissing = isAirportTrip && !isValidFlightNumber(formData.flightNumber);
+  const returnFlightMissing = isAirportTrip && !!(formData.returnDate && formData.returnTime) && !isValidFlightNumber(formData.returnFlightNumber);
   const vehicleLabels = {
     'five-seat': '5 Seats',
     'seven-seat': '7 Seats',
@@ -335,7 +343,6 @@ export const BookNow = () => {
 
     // Validate return trip fields
     const hasReturnTrip = !!(formData.returnDate && formData.returnTime);
-    const isAirportTransfer = formData.serviceType?.toLowerCase().includes('airport');
 
     // Catch case where customer enters return flight number but forgets date/time
     if (formData.returnFlightNumber && formData.returnFlightNumber.trim() && !hasReturnTrip) {
@@ -343,11 +350,15 @@ export const BookNow = () => {
       return;
     }
 
-    if (isAirportTransfer && hasReturnTrip) {
-      if (!formData.returnFlightNumber || !formData.returnFlightNumber.trim()) {
-        toast.error('Flight number is mandatory for return trips. Bookings without flight numbers may face cancellation.');
-        return;
-      }
+    if (flightMissing) {
+      toast.error('Please enter your flight number (e.g. NZ123). We use it to track your flight.');
+      document.getElementById('flightNumber')?.focus();
+      return;
+    }
+    if (returnFlightMissing) {
+      toast.error('Please enter your return flight number (e.g. NZ456). We use it to track your flight.');
+      document.getElementById('returnFlightNumber')?.focus();
+      return;
     }
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -754,7 +765,7 @@ export const BookNow = () => {
                           <div ref={bookingDetailsRef}>
                             <h3 className="text-lg font-semibold text-gray-900 mb-2">Flight Details</h3>
                             <p className="text-xs text-amber-700 bg-amber-50 p-2 rounded mb-4">
-                              <strong>Important:</strong> Flight numbers are required for airport pickups so our driver can meet you on time.
+                              <strong>Important:</strong> A flight number is required for trips to or from the airport, so we can track your flight and adjust the pickup if it changes.
                             </p>
 
                             {/* Flight Number and Flight Time */}
@@ -762,7 +773,9 @@ export const BookNow = () => {
                               <div className="space-y-2">
                                 <Label htmlFor="flightNumber" className="flex items-center space-x-2">
                                   <Plane className="w-4 h-4 text-gold" />
-                                  <span>Flight Number</span>
+                                  <span>Flight Number {isAirportTrip
+                                    ? <span className="text-red-600">*</span>
+                                    : <span className="text-sm font-normal text-gray-500">(optional)</span>}</span>
                                 </Label>
                                 <Input
                                   id="flightNumber"
@@ -770,8 +783,13 @@ export const BookNow = () => {
                                   value={formData.flightNumber}
                                   onChange={handleChange}
                                   placeholder="e.g., NZ123"
-                                  className="transition-all duration-200 focus:ring-2 focus:ring-gold"
+                                  aria-required={isAirportTrip}
+                                  aria-invalid={flightMissing && !!formData.flightNumber}
+                                  className={`transition-all duration-200 focus:ring-2 focus:ring-gold ${flightMissing ? 'border-amber-400 bg-amber-50' : ''}`}
                                 />
+                                {flightMissing && formData.flightNumber && (
+                                  <p className="text-xs text-amber-700">Please check the flight number, e.g. NZ123 or QF144.</p>
+                                )}
                               </div>
                               <div className="space-y-2">
                                 <Label className="flex items-center space-x-2">
@@ -877,9 +895,11 @@ export const BookNow = () => {
                                 <div className="space-y-2 border-t border-purple-200 pt-4">
                                   <Label htmlFor="returnFlightNumber" className="flex items-center space-x-2">
                                     <Plane className="w-4 h-4 text-purple-600" />
-                                    <span>Return Flight Number <span className="text-sm font-normal text-purple-700">(Required when booking)</span></span>
+                                    <span>Return Flight Number {isAirportTrip
+                                      ? <span className="text-red-600">*</span>
+                                      : <span className="text-sm font-normal text-purple-700">(optional)</span>}</span>
                                   </Label>
-                                  <Input id="returnFlightNumber" name="returnFlightNumber" value={formData.returnFlightNumber} onChange={handleChange} placeholder="e.g., NZ456" className="bg-white transition-all duration-200 focus:ring-2 focus:ring-purple-400" />
+                                  <Input id="returnFlightNumber" name="returnFlightNumber" value={formData.returnFlightNumber} onChange={handleChange} placeholder="e.g., NZ456" aria-required={isAirportTrip} className={`bg-white transition-all duration-200 focus:ring-2 focus:ring-purple-400 ${returnFlightMissing ? 'border-amber-400 bg-amber-50' : ''}`} />
                                 </div>
                               )}
 
