@@ -26,6 +26,9 @@ const HOBBITON_DESTINATION = /hobbiton|matamata|waitomo|hinuera/i;
 // Airport trips need a flight number. Keep in step with api/_lib/flight.js.
 // "Airport Oaks" is a residential suburb next to AKL, not the airport.
 const AIRPORT_ADDRESS = /\bairport\b(?!\s+oaks)/i;
+// Auckland-based: Auckland Airport is the only airport served. Keep in step with api/_lib/flight.js.
+const AUCKLAND_AIRPORT = /auckland\s+(international\s+)?airport|ray emery|\bakl\b|george bolt|tom pearce|m[aā]ngere/i;
+const isOtherAirport = (address) => AIRPORT_ADDRESS.test(address || '') && !AUCKLAND_AIRPORT.test(address || '');
 const isValidFlightNumber = (value) =>
   /^(?=.*[A-Za-z])[A-Za-z0-9]{2,3}\d{1,4}[A-Za-z]?$/.test(String(value || '').replace(/[\s-]/g, ''));
 // Holiday-season rule (Dec 2026): every online booking needs a full day's
@@ -184,6 +187,9 @@ export const BookNow = () => {
   const canChooseVehicle = passengerCount <= 3 && !needsBiggerVehicleForLuggage;
   const isAirportTrip = AIRPORT_ADDRESS.test(formData.pickupAddress || '') || AIRPORT_ADDRESS.test(formData.dropoffAddress || '');
   const flightMissing = isAirportTrip && !isValidFlightNumber(formData.flightNumber);
+  const otherAirportError = (isOtherAirport(formData.pickupAddress) || isOtherAirport(formData.dropoffAddress))
+    ? `We only operate in Auckland, so the only airport we serve is Auckland Airport. We can't take bookings for other airports. Questions? Call us on ${siteConfig.phone || '021 743 321'}.`
+    : '';
   const returnFlightMissing = isAirportTrip && !!(formData.returnDate && formData.returnTime) && !isValidFlightNumber(formData.returnFlightNumber);
   const vehicleLabels = {
     'five-seat': '5 Seats',
@@ -287,7 +293,7 @@ export const BookNow = () => {
     } catch (error) {
       if (requestId !== priceCalcRef.current) return;
       console.error('Error calculating price:', error);
-      const unavailable = error.response?.data?.code === 'VEHICLE_UNAVAILABLE'
+      const unavailable = ['VEHICLE_UNAVAILABLE', 'OUTSIDE_SERVICE_AREA'].includes(error.response?.data?.code)
         ? error.response.data.detail
         : '';
       setAvailabilityError(unavailable);
@@ -314,6 +320,10 @@ export const BookNow = () => {
   };
 
   const revealBookingDetails = () => {
+    if (otherAirportError) {
+      toast.error(otherAirportError);
+      return;
+    }
     if (hasInsufficientNotice) {
       toast.error(`Online bookings need at least ${MIN_BOOKING_NOTICE_HOURS} hours notice. For anything sooner, please call us on ${siteConfig.phone || '021 743 321'}.`);
       return;
@@ -338,6 +348,7 @@ export const BookNow = () => {
     if (!formData.date || !formData.time) { toast.error('Please select pickup date and time'); return; }
     if (hasInsufficientNotice) { toast.error(`Online bookings need at least ${MIN_BOOKING_NOTICE_HOURS} hours notice. For anything sooner, please call us on ${siteConfig.phone || '021 743 321'}.`); return; }
     if (luggageMissing) { toast.error('Please enter your checked bags and cabin bags (enter 0 if none).'); return; }
+    if (otherAirportError) { toast.error(otherAirportError); return; }
     if (availabilityError) { toast.error(availabilityError); return; }
     if (!formData.name || !formData.email || !formData.phone) { toast.error('Please fill in all contact information'); return; }
 
@@ -590,6 +601,12 @@ export const BookNow = () => {
                           placeholder="Start typing destination..."
                           required
                         />
+                        {otherAirportError && (
+                          <div className="mt-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700" role="alert">
+                            <p className="font-semibold">Auckland Airport only</p>
+                            <p className="mt-1">{otherAirportError}</p>
+                          </div>
+                        )}
                         {HOBBITON_DESTINATION.test(formData.dropoffAddress || '') && (
                           <div className="mt-3 rounded-lg border border-gold bg-gold/10 p-4 text-sm text-gray-800">
                             <p className="font-semibold text-gray-900">Going to Hobbiton?</p>
@@ -980,6 +997,11 @@ export const BookNow = () => {
                           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-gold mx-auto mb-4"></div>
                           <p className="text-gray-600">Calculating your quote...</p>
                         </div>
+                      ) : otherAirportError ? (
+                        <div className="text-center py-8 rounded-xl border border-red-200 bg-red-50 px-4">
+                          <p className="font-semibold text-red-700">Auckland Airport only</p>
+                          <p className="text-sm text-red-600 mt-2">{otherAirportError}</p>
+                        </div>
                       ) : pricing.totalPrice > 0 ? (
                         <div className="space-y-4">
                           {canChooseVehicle ? (
@@ -1158,7 +1180,7 @@ export const BookNow = () => {
                             {isProcessingPayment ? 'Processing...' : 'Book Now'}
                           </Button>
                         </>
-                      ) : pricing.totalPrice > 0 ? (
+                      ) : pricing.totalPrice > 0 && !otherAirportError ? (
                         <div className="mt-6 space-y-3">
                           <p className="text-sm text-center text-gray-600">Happy with your quote? Continue to enter passenger and flight details.</p>
                           <Button type="button" onClick={revealBookingDetails} disabled={hasInsufficientNotice} className="w-full bg-gold hover:bg-gold/90 text-black font-semibold py-6 text-lg transition-colors duration-200 disabled:opacity-50 disabled:cursor-not-allowed">
