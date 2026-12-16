@@ -612,7 +612,7 @@ export const BookNow = () => {
                             <p className="font-semibold text-gray-900">Going to Hobbiton?</p>
                             <p className="mt-1">
                               Our fixed-price day tour is usually better value than two one-way trips: return from anywhere in Auckland,
-                              your driver waits during the tour, up to 10 hours, from $650 per vehicle (GST incl.). Waitomo add-on available.
+                              your driver waits during the tour, up to 10 hours, from $700 per vehicle (GST incl.). Waitomo add-on available.
                             </p>
                             <Link
                               to="/hobbiton-tours"

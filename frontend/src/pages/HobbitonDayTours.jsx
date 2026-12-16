@@ -205,7 +205,7 @@ export const HobbitonDayTours = () => {
       {submitting && <LoadingSpinner message="Processing your booking..." />}
       <SEO
         title="Private Hobbiton Day Tours from Auckland"
-        description="Private Hobbiton day tours from anywhere in Auckland from $650 per vehicle, GST included. Add the Waitomo Glowworm Caves. Book and pay online."
+        description="Private Hobbiton day tours from anywhere in Auckland from $700 per vehicle, GST included. Add the Waitomo Glowworm Caves. Book and pay online."
         keywords="Hobbiton day tour from Auckland, private Hobbiton tour, Hobbiton and Waitomo day trip, Auckland to Hobbiton private transfer"
         canonical="/hobbiton-tours"
         ogImage={HERO_IMAGE}
@@ -237,7 +237,7 @@ export const HobbitonDayTours = () => {
               <span className="block text-gold mt-2">from anywhere in Auckland</span>
             </h1>
             <p className="text-lg text-gray-200 mb-8 max-w-2xl">
-              One vehicle and driver for up to 10 hours, door to door. One price per vehicle, not per person, from {formatNzd(650)}.
+              One vehicle and driver for up to 10 hours, door to door. One price per vehicle, not per person, from {formatNzd(700)}.
             </p>
             <div className="flex flex-wrap gap-6 text-sm text-gray-200">
               <span className="flex items-center gap-2"><Clock className="w-4 h-4 text-gold" />Up to 10 hours</span>

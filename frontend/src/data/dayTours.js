@@ -16,7 +16,7 @@ export const DAY_TOURS = [
     name: 'Hobbiton Day Tour',
     summary: 'Private return transfer from your door in Auckland to the Hobbiton Movie Set, with your driver waiting while you do the tour.',
     stops: ['Hobbiton Movie Set, Matamata'],
-    prices: { 'five-seat': 650, 'seven-seat': 900, 'twelve-seat': 1300 },
+    prices: { 'five-seat': 700, 'seven-seat': 900, 'twelve-seat': 1300 },
   },
   {
     id: 'hobbiton-waitomo',

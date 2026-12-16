@@ -21,7 +21,7 @@ const STATIC_ROUTES = [
   {
     path: '/hobbiton-tours',
     title: 'Private Hobbiton Day Tours from Auckland',
-    desc: 'Private Hobbiton day tours from anywhere in Auckland from $650 per vehicle, GST included. Add the Waitomo Glowworm Caves. Book and pay online.',
+    desc: 'Private Hobbiton day tours from anywhere in Auckland from $700 per vehicle, GST included. Add the Waitomo Glowworm Caves. Book and pay online.',
     priority: 0.8, changefreq: 'monthly',
   },
   {
