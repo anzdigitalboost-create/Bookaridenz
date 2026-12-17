@@ -23,7 +23,7 @@ export const DAY_TOURS = [
     name: 'Hobbiton + Waitomo Glowworm Caves',
     summary: 'Two highlights in one day: the Hobbiton Movie Set, then the Waitomo Glowworm Caves, and home to Auckland in the evening.',
     stops: ['Hobbiton Movie Set, Matamata', 'Waitomo Glowworm Caves'],
-    prices: { 'five-seat': 750, 'seven-seat': 1000, 'twelve-seat': 1600 },
+    prices: { 'five-seat': 800, 'seven-seat': 1000, 'twelve-seat': 1600 },
   },
 ];
 
