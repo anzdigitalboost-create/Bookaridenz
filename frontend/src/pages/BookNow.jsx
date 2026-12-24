@@ -39,6 +39,10 @@ const MIN_BOOKING_NOTICE_HOURS = 24;
 // 0.5, backpack/small bag = 0 (goes at the passenger's feet). Keep in sync
 // with resolveVehicleType in api/_lib/pricing.js.
 const FIVE_SEAT_MAX_LUGGAGE_UNITS = 3;
+// A seven-seater: passengers + luggage units up to 11 (5 pax up to 6, 4 pax
+// up to 7); more goes to the twelve-seater. Keep in sync with
+// resolveVehicleType in api/_lib/pricing.js.
+const sevenSeatMaxLuggageUnits = (passengers) => 11 - passengers;
 const luggageUnitsOf = (checked, cabin) => (parseInt(checked, 10) || 0) + 0.5 * (parseInt(cabin, 10) || 0);
 
 function getNZOffset(dateStr) {
@@ -182,6 +186,9 @@ export const BookNow = () => {
   const passengerCount = parseInt(formData.passengers, 10) || 1;
   const luggageUnits = luggageUnitsOf(formData.checkedBags, formData.cabinBags);
   const needsBiggerVehicleForLuggage = luggageUnits > FIVE_SEAT_MAX_LUGGAGE_UNITS;
+  const needsTwelveSeatForLuggage = passengerCount < 6
+    && (passengerCount >= 4 || needsBiggerVehicleForLuggage)
+    && luggageUnits > sevenSeatMaxLuggageUnits(passengerCount);
   // Checked and cabin bags are required; backpacks are optional.
   const luggageMissing = [formData.checkedBags, formData.cabinBags].some(v => v === '' || v == null);
   const canChooseVehicle = passengerCount <= 3 && !needsBiggerVehicleForLuggage;
@@ -198,7 +205,7 @@ export const BookNow = () => {
   };
 
   useEffect(() => {
-    const automaticVehicle = passengerCount >= 6
+    const automaticVehicle = passengerCount >= 6 || needsTwelveSeatForLuggage
       ? 'twelve-seat'
       : (passengerCount >= 4 || needsBiggerVehicleForLuggage ? 'seven-seat' : null);
     if (automaticVehicle) {
@@ -208,7 +215,7 @@ export const BookNow = () => {
     } else if (!['five-seat', 'seven-seat'].includes(formData.vehicleType)) {
       setFormData(prev => ({ ...prev, vehicleType: 'five-seat' }));
     }
-  }, [passengerCount, needsBiggerVehicleForLuggage, formData.vehicleType]);
+  }, [passengerCount, needsBiggerVehicleForLuggage, needsTwelveSeatForLuggage, formData.vehicleType]);
 
   // Calculate price when key fields change
   const priceCalcRef = useRef(0); // Guard against stale API responses
@@ -771,7 +778,10 @@ export const BookNow = () => {
                             <p className="text-[11px] text-gray-500 mt-1">Fits at your feet, no extra space needed</p>
                           </div>
                         </div>
-                        {needsBiggerVehicleForLuggage && passengerCount < 4 && (
+                        {needsTwelveSeatForLuggage && (
+                          <p className="text-xs text-blue-800 mt-3">This much luggage won't fit in our 7-seater with your group, so the quote uses our 12-seater automatically. In a 7-seater, passengers plus bags can total 11, e.g. 4 people with 7 bags or 5 people with 6 (a cabin bag counts as half).</p>
+                        )}
+                        {needsBiggerVehicleForLuggage && !needsTwelveSeatForLuggage && passengerCount < 4 && (
                           <p className="text-xs text-blue-800 mt-3">This much luggage needs our 7-seater, so the quote uses it automatically.</p>
                         )}
                       </div>
